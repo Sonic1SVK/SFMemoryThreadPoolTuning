@@ -70,17 +70,21 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) noexcept
     return TRUE;
 }
 
+// SFSE reads this from the export table before it calls any plugin code.
+// Signature scanning + no game structs = version independent, so no runtime list is needed.
 extern "C" {
-constinit sfse::PluginVersionData SFSEPlugin_Version{
-    .pluginVersion = sfse::pack_version(1, 1, 0, 0),
+__declspec(dllexport) constinit sfse::PluginVersionData SFSEPlugin_Version{
+    .pluginVersion = sfse::pack_version(1, 1, 1, 0),
     .pluginName = "SFMemoryThreadPoolTuning",
     .author = "CE2 RE runtime tuning",
-    .compatibleVersions = { sfse::pack_version(1, 16, 244, 0) },
-    .xseMinimum = sfse::pack_version(2, 0, 0, 0),
+    .addressIndependence = sfse::PluginVersionData::kAddressIndependenceSignatures,
+    .structureCompatibility = sfse::PluginVersionData::kStructureIndependenceNoStructs,
+    .compatibleVersions = { 0 },
+    .xseMinimum = 0,
 };
 }
 
-bool SFSEPlugin_Load(const sfse::LoadInterface* lf)
+extern "C" __declspec(dllexport) bool SFSEPlugin_Load(const sfse::LoadInterface* lf)
 {
     if (!lf)
         return false;
@@ -94,7 +98,7 @@ bool SFSEPlugin_Load(const sfse::LoadInterface* lf)
         const auto iniPath = (dir / "SFMemoryThreadPoolTuning.ini").string();
 
         sf::log::open(logPath.c_str());
-        sf::log::info("SFMemoryThreadPoolTuning 1.1.0 — SFSE runtime={:#x}, interface={:#x}",
+        sf::log::info("SFMemoryThreadPoolTuning 1.1.1 — SFSE runtime={:#x}, interface={:#x}",
                       lf->runtimeVersion, lf->interfaceVersion);
 
         auto cfg = sf::load_config(iniPath);

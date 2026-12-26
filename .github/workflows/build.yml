@@ -42,6 +42,13 @@ jobs:
           $dll = 'build/windows/x64/release/SFMemoryThreadPoolTuning.dll'
           if (-not (Test-Path $dll)) { throw "Missing build output: $dll" }
           Get-Item $dll | Select-Object FullName, Length
+          $exports = dumpbin /nologo /exports $dll
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed with exit code $LASTEXITCODE" }
+          $exports
+          foreach ($name in 'SFSEPlugin_Version', 'SFSEPlugin_Load') {
+            $row = "^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+$name(\s|`$)"
+            if (-not ($exports -cmatch $row)) { throw "Missing DLL export: $name" }
+          }
 
       - name: Stage MO2-ready plugin package
         run: |
