@@ -1,14 +1,16 @@
 #pragma once
 
+#include <filesystem>
 #include <format>
 #include <string_view>
 #include <utility>
 
 namespace sf::log {
 
-void open(const char* path) noexcept;
-void close() noexcept;
+[[nodiscard]] bool open(const std::filesystem::path& path) noexcept;
 void write(std::string_view level, std::string_view message) noexcept;
+// Never blocks: drops the line if the log is locked (safe for DLL_PROCESS_DETACH).
+void try_write(std::string_view level, std::string_view message) noexcept;
 
 template <class... Args>
 void info(std::format_string<Args...> fmt, Args&&... args) noexcept

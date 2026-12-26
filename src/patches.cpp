@@ -199,6 +199,11 @@ void apply_pair(const PatchSpec& spec, const Located& loc, std::span<const std::
 
 } // namespace
 
+bool patch_applied(std::string_view name)
+{
+    return was_applied(name);
+}
+
 PatchOutcome apply_patches(const Config& cfg)
 {
     std::lock_guard applyLock(g_applyMutex);

@@ -1,60 +1,73 @@
 #include "log.h"
 
 #include <Windows.h>
-#include <chrono>
+#include <algorithm>
 #include <cstdio>
-#include <ctime>
-#include <mutex>
-#include <string>
 
 namespace sf::log {
 namespace {
 
-std::mutex g_mutex;
-std::FILE* g_file = nullptr;
+// Win32 only (no CRT streams), so a line can still be written during process exit.
+SRWLOCK g_lock = SRWLOCK_INIT;
+HANDLE g_file = INVALID_HANDLE_VALUE;
+
+void write_locked(std::string_view level, std::string_view message) noexcept
+{
+    if (g_file == INVALID_HANDLE_VALUE)
+        return;
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    char line[4096];
+    const int n = std::snprintf(line, sizeof(line) - 2, "[%02u:%02u:%02u.%03u] [%.*s] %.*s",
+                                static_cast<unsigned>(t.wHour), static_cast<unsigned>(t.wMinute),
+                                static_cast<unsigned>(t.wSecond), static_cast<unsigned>(t.wMilliseconds),
+                                static_cast<int>(level.size()), level.data(),
+                                static_cast<int>(message.size()), message.data());
+    if (n < 0)
+        return;
+    auto len = std::min(static_cast<std::size_t>(n), sizeof(line) - 3);
+    line[len++] = '\r';
+    line[len++] = '\n';
+    DWORD written{};
+    WriteFile(g_file, line, static_cast<DWORD>(len), &written, nullptr);
+}
 
 } // namespace
 
-void open(const char* path) noexcept
+bool open(const std::filesystem::path& path) noexcept
 {
-    std::lock_guard lock(g_mutex);
-    if (g_file)
-        std::fclose(g_file);
-    g_file = std::fopen(path, "w");
-    if (g_file) {
-        const auto now = std::chrono::system_clock::now();
-        const auto t = std::chrono::system_clock::to_time_t(now);
-        char buf[32]{};
-        std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
-        std::fprintf(g_file, "SFMemoryThreadPoolTuning log opened %s\n", buf);
-        std::fflush(g_file);
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_file != INVALID_HANDLE_VALUE)
+        CloseHandle(g_file);
+    g_file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
+    const bool ok = g_file != INVALID_HANDLE_VALUE;
+    if (ok) {
+        SYSTEMTIME t{};
+        GetLocalTime(&t);
+        char date[64]{};
+        std::snprintf(date, sizeof(date), "SFMemoryThreadPoolTuning log opened %04u-%02u-%02u",
+                      static_cast<unsigned>(t.wYear), static_cast<unsigned>(t.wMonth),
+                      static_cast<unsigned>(t.wDay));
+        write_locked("INFO", date);
     }
-}
-
-void close() noexcept
-{
-    std::lock_guard lock(g_mutex);
-    if (g_file) {
-        std::fclose(g_file);
-        g_file = nullptr;
-    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return ok;
 }
 
 void write(std::string_view level, std::string_view message) noexcept
 {
-    std::lock_guard lock(g_mutex);
-    if (!g_file)
+    AcquireSRWLockExclusive(&g_lock);
+    write_locked(level, message);
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void try_write(std::string_view level, std::string_view message) noexcept
+{
+    if (!TryAcquireSRWLockExclusive(&g_lock))
         return;
-    const auto now = std::chrono::system_clock::now();
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
-    const auto t = std::chrono::system_clock::to_time_t(now);
-    char buf[32]{};
-    std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
-    std::fprintf(g_file, "[%s.%03lld] [%.*s] %.*s\n",
-                 buf, static_cast<long long>(ms.count()),
-                 static_cast<int>(level.size()), level.data(),
-                 static_cast<int>(message.size()), message.data());
-    std::fflush(g_file);
+    write_locked(level, message);
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 } // namespace sf::log

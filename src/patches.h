@@ -3,6 +3,7 @@
 #include "config.h"
 
 #include <cstddef>
+#include <string_view>
 
 namespace sf {
 
@@ -21,5 +22,8 @@ struct PatchOutcome
 // Called on SFSE kPostLoad: re-checks our applied sites without writing, logging [COMPAT]
 // if a later-loaded plugin replaced or reverted any of them.
 void verify_patches(const Config& cfg);
+
+// True if the named patch is in place (applied or already present).
+[[nodiscard]] bool patch_applied(std::string_view name);
 
 } // namespace sf

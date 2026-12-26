@@ -19,7 +19,7 @@ target("SFMemoryThreadPoolTuning")
     add_includedirs("src", { public = true })
 
     add_defines("UNICODE", "_UNICODE", "NOMINMAX", "WIN32_LEAN_AND_MEAN")
-    add_syslinks("kernel32")
+    add_syslinks("kernel32", "shell32", "ole32", "uuid")
 
     if is_mode("release") then
         set_optimize("fastest")

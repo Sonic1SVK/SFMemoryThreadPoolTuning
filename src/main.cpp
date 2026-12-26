@@ -1,13 +1,16 @@
 #include "compat.h"
 #include "config.h"
 #include "log.h"
+#include "memstats.h"
 #include "patches.h"
 #include "sfse_abi.h"
 
 #include <Windows.h>
+#include <shlobj.h>
 #include <algorithm>
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace {
 
@@ -48,12 +51,51 @@ sf::Config g_activeConfig;
     return {};
 }
 
+// <Documents>\My Games\Starfield\SFSE\Logs, next to sfse.txt. Empty on failure.
+[[nodiscard]] std::filesystem::path sfse_log_directory()
+{
+    PWSTR documents = nullptr;
+    std::filesystem::path dir;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &documents)))
+        dir = std::filesystem::path(documents) / L"My Games" / L"Starfield" / L"SFSE" / L"Logs";
+    CoTaskMemFree(documents); // required even on failure; null is fine
+    return dir;
+}
+
+void open_log(const std::filesystem::path& pluginDir)
+{
+    constexpr auto kName = L"SFMemoryThreadPoolTuning.log";
+    if (const auto dir = sfse_log_directory(); !dir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        if (sf::log::open(dir / kName))
+            return;
+    }
+    if (!sf::log::open(pluginDir / kName))
+        OutputDebugStringW(L"SFMemoryThreadPoolTuning: could not open a log file\n");
+}
+
+// Extra address space the applied caps allow, per heap/streamer instance. Not a RAM saving.
+void log_reservations(const sf::Config& cfg)
+{
+    const auto report = [](const char* name, std::uint32_t game, std::uint32_t ours) {
+        if (sf::patch_applied(name))
+            sf::log::write("MEM", std::format("{}: cap {} -> {} MiB ({:+} MiB address space per instance)",
+                                              name, game, ours,
+                                              static_cast<long long>(ours) - game));
+    };
+    report("P1 ScrapHeapMaxSize", 64, cfg.scrapHeapMaxMB);
+    report("P3 FileHeapMaxSize", 16, cfg.fileHeapMaxMB);
+    report("P4 StreamerBufferSize", 1024, std::min(cfg.streamerBufferMB, 2047u));
+}
+
 void on_post_load() noexcept
 {
     try {
         const auto detection = sf::compat::detect(plugin_directory(), game_directory());
         sf::compat::log_detection(detection);
         sf::verify_patches(g_activeConfig);
+        sf::mem::log_usage("kPostLoad");
     } catch (...) {
         sf::log::write("ERROR", "kPostLoad re-check failed with an exception");
     }
@@ -66,6 +108,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) noexcept
     if (reason == DLL_PROCESS_ATTACH) {
         g_thisModule = module;
         DisableThreadLibraryCalls(module);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        // No-op unless SFSEPlugin_Load ran. Skipped if the game exits via TerminateProcess.
+        sf::mem::log_usage("DLL_PROCESS_DETACH", true);
     }
     return TRUE;
 }
@@ -74,7 +119,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) noexcept
 // Signature scanning + no game structs = version independent, so no runtime list is needed.
 extern "C" {
 __declspec(dllexport) constinit sfse::PluginVersionData SFSEPlugin_Version{
-    .pluginVersion = sfse::pack_version(1, 1, 1, 0),
+    .pluginVersion = sfse::pack_version(1, 2, 0, 0),
     .pluginName = "SFMemoryThreadPoolTuning",
     .author = "CE2 RE runtime tuning",
     .addressIndependence = sfse::PluginVersionData::kAddressIndependenceSignatures,
@@ -91,16 +136,17 @@ extern "C" __declspec(dllexport) bool SFSEPlugin_Load(const sfse::LoadInterface*
 
     // Exceptions must not reach SFSE.
     try {
+        sf::mem::capture_baseline();
         g_pluginHandle = lf->GetPluginHandle ? lf->GetPluginHandle() : 0;
 
         const auto dir = plugin_directory();
-        const auto logPath = (dir / "SFMemoryThreadPoolTuning.log").string();
         const auto iniPath = (dir / "SFMemoryThreadPoolTuning.ini").string();
 
-        sf::log::open(logPath.c_str());
-        sf::log::info("SFMemoryThreadPoolTuning 1.1.1 — SFSE runtime={:#x}, interface={:#x}",
+        open_log(dir);
+        sf::log::info("SFMemoryThreadPoolTuning 1.2.0 — SFSE runtime={:#x}, interface={:#x}",
                       lf->runtimeVersion, lf->interfaceVersion);
 
+        sf::mem::log_usage("baseline (before patches)");
         auto cfg = sf::load_config(iniPath);
         const auto detection = sf::compat::detect(dir, game_directory());
         sf::compat::log_detection(detection);
@@ -121,6 +167,8 @@ extern "C" __declspec(dllexport) bool SFSEPlugin_Load(const sfse::LoadInterface*
         const auto outcome = sf::apply_patches(cfg);
         if (outcome.applied == 0 && outcome.alreadyPatched == 0)
             sf::log::warn("no patches applied — check game version (expected 1.16.244.0) or competing hooks");
+        log_reservations(cfg);
+        sf::mem::log_usage("SFSEPlugin_Load (after patches)");
 
         const auto* messaging = static_cast<const sfse::MessagingInterface*>(
             lf->QueryInterface ? lf->QueryInterface(sfse::kMessaging) : nullptr);
@@ -129,8 +177,14 @@ extern "C" __declspec(dllexport) bool SFSEPlugin_Load(const sfse::LoadInterface*
             const bool registered = messaging->RegisterListener(
                 g_pluginHandle, "SFSE",
                 reinterpret_cast<void*>(+[](sfse::MessagingInterface::Message* msg) {
-                    if (msg && msg->type == sfse::MessagingInterface::kPostLoad)
+                    if (!msg)
+                        return;
+                    if (msg->type == sfse::MessagingInterface::kPostLoad) {
                         on_post_load();
+                    } else if (msg->type == sfse::MessagingInterface::kPostDataLoad) {
+                        sf::mem::log_usage("kDataLoaded");
+                        sf::mem::start_sampler();
+                    }
                 }));
             sf::log::compat("SFSE kPostLoad listener registered={} (late compat/INI re-check)",
                             registered);

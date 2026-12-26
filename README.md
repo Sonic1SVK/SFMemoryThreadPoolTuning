@@ -84,7 +84,7 @@ Example log lines:
    * `SFMemoryThreadPoolTuning.dll`
    * `SFMemoryThreadPoolTuning.ini` (template in `dist/SFSE/Plugins/`)
 3. Requires SFSE 2.x (address-independent signature-scanning plugin, no address library needed).
-4. Check `SFMemoryThreadPoolTuning.log` in the same directory for `[COMPAT]`, applied, and skipped patches.
+4. Check `SFMemoryThreadPoolTuning.log` in `Documents\My Games\Starfield\SFSE\Logs` for `[COMPAT]`, applied, and skipped patches.
 
 ## Build
 
@@ -105,3 +105,9 @@ No external libraries or submodules: the plugin implements the minimal SFSE 2.x 
   that patch is skipped and logged — no blind offset writes.
 * On failure to load or patch, the plugin returns `true` so it never prevents the game from starting.
 * Original `.text` protection is restored and `FlushInstructionCache` is called after every write.
+
+## Memory statistics
+
+`[MEM]` lines show RAM, peak RAM, commit and used address space, with the change since plugin load.
+That change includes the game's own growth, so it is not a saving. To measure what the patches do,
+play the same save with `bEnablePatches=0` and then `=1`, and compare the two logs.
