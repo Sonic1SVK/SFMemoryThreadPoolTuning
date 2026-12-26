@@ -46,7 +46,7 @@ jobs:
       - name: Stage MO2-ready plugin package
         run: |
           $ErrorActionPreference = 'Stop'
-          $stage = Join-Path $env:RUNNER_TEMP 'sftuning-stage'
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'sftuning-stage'
           if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
           New-Item -ItemType Directory -Force -Path (Join-Path $stage 'SFSE/Plugins') | Out-Null
           Copy-Item 'build/windows/x64/release/SFMemoryThreadPoolTuning.dll' `
@@ -56,7 +56,7 @@ jobs:
           Copy-Item 'ANALYSIS.md' (Join-Path $stage 'ANALYSIS.md') -Force
           Copy-Item 'README.md' (Join-Path $stage 'README.md') -Force
 
-          $zip = Join-Path $env:RUNNER_TEMP 'SFMemoryThreadPoolTuning.zip'
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'SFMemoryThreadPoolTuning.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
           Get-Item $zip | Select-Object FullName, Length
@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SFMemoryThreadPoolTuning-windows-x64
-          path: ${{ env.RUNNER_TEMP }}SFMemoryThreadPoolTuning.zip
+          path: ${{ env.GITHUB_WORKSPACE }}SFMemoryThreadPoolTuning.zip
           if-no-files-found: error
 
       - name: Create / update GitHub Release
@@ -75,7 +75,7 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest build (main)' }}
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-          files: ${{ env.RUNNER_TEMP }}SFMemoryThreadPoolTuning.zip
+          files: ${{ env.GITHUB_WORKSPACE }}SFMemoryThreadPoolTuning.zip
           body: |
             Runtime SFSE plugin for Starfield 1.16.244.0 — memory pool & tasklet worker tuning,
             with conflict-safe AOB verification and compatibility with Nexus #14925 / #14902.
