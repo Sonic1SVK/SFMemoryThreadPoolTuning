@@ -12,10 +12,10 @@ struct Config
     // Memory pools (MiB, power-of-two friendly)
     std::uint32_t scrapHeapMaxMB{ 1024 };   // was 64 MiB (0x04000000)
     std::uint32_t fileHeapMaxMB{ 256 };     // was 16 MiB (0x01000000)
-    std::uint32_t streamerBufferMB{ 2048 }; // was 1024 MiB (0x40000000)
+    std::uint32_t streamerBufferMB{ 2047 }; // was 1024 MiB (0x40000000)
 
     // CPU tasklet pool
-    std::uint32_t taskletWorkers{ 0 }; // 0 = auto: min(10, hardware_concurrency), min 6
+    std::uint32_t taskletWorkers{ 6 }; // 1..6; 6 = game default, not patched
     bool forceSkipAffinity{ true };
 
     // Compatibility with other SFSE plugins (#14925 / #14902)

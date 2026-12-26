@@ -192,7 +192,7 @@ std::optional<std::uintptr_t> find_text(const Pattern& pattern) noexcept
 
 SiteCheck inspect(std::uintptr_t va,
                   std::span<const std::uint8_t> expected,
-                  std::span<const std::uint8_t> ours) noexcept
+                  std::span<const std::uint8_t> ours)
 {
     SiteCheck result;
     result.address = va;
@@ -280,8 +280,7 @@ bool apply(std::uintptr_t va,
     if (!expected.empty()) {
         if (expected.size() != patch.size() ||
             !std::equal(expected.begin(), expected.end(), reinterpret_cast<const std::uint8_t*>(va))) {
-            log::compat("{}: site at 0x{:X} changed during patch ({}), refusing to write",
-                        label, va, hex_bytes({ reinterpret_cast<const std::uint8_t*>(va), patch.size() }));
+            log::compat("{}: site at 0x{:X} changed during patch, refusing to write", label, va);
             ok = false;
         }
     }

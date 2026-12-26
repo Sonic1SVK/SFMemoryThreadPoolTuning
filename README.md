@@ -13,15 +13,15 @@ classes, exact VAs/RVAs, AOB signatures, disassembly, safety analysis, and compa
 | ID | Target | Stock | Default tuned | Config key |
 |---|---|---|---|---|
 | P1 | `ScrapHeap::ScrapHeap` max heap size (`0x1422C8964`) | 64 MiB (`0x04000000`) | 1024 MiB (512 MiB with Memory Fixes) | `uScrapHeapMaxMB`, `uMemoryFixesSafeScrapHeapMB` |
-| P2 | `BSTaskletManager` worker count (`0x1428F700C`) | 6 threads (fixed) | `min(10, CPU cores)` ≥ 6 | `uTaskletWorkers` |
+| P2 | `BSTaskletManager` worker count (`0x1428F700C`) | 6 threads (fixed) | 6 (capped, unchanged) | `uTaskletWorkers` |
 | P3 | `"File Heap"` cap (`0x14186F11E`) | 16 MiB (`0x01000000`) | 256 MiB | `uFileHeapMaxMB` |
-| P4 | `BSSystemFileStreamer` staging reserve (`0x1428DA9EF`) | 1024 MiB (`0x40000000`) | 2048 MiB | `uStreamerBufferMB` |
+| P4 | `BSSystemFileStreamer` staging reserve (`0x1428DA9EF`) | 1024 MiB (`0x40000000`) | 2047 MiB | `uStreamerBufferMB` |
 | P5 | Tasklet affinity gate (`0x1428F71F0`) | `je` (BSS flag = 0) | unconditional `jmp` skip | `bForceSkipAffinity` |
 
 Because P1 changes the `maxSize` argument to `BSScrapHeapBase::Initialize` (`0x1422D2000`), both the
 `VirtualAlloc(MEM_RESERVE)` size and the heap's internal size cap (+0x98) scale together; physical
-pages are still committed on demand in 4 MiB chunks. P2 stays within the pre-allocated 13 handle
-slots and 15 per-thread scratch slots (`0x14852CE40..`, `0x14852CEC0..`), with a hard clamp of 12.
+pages are still committed on demand in 4 MiB chunks. P2 is capped at 6 workers: the handle table at `0x14852CE40` has room for six entries before the
+thread parameters at `0x14852CE70`.
 
 ## Compatibility (Starfield Memory Fixes #14925 & Gate To Stars #14902)
 

@@ -4,7 +4,6 @@
 
 #include <Windows.h>
 #include <algorithm>
-#include <thread>
 
 namespace sf {
 
@@ -20,7 +19,7 @@ namespace {
         std::wstring(key.begin(), key.end()).c_str(),
         static_cast<INT>(fallback),
         std::wstring(path.begin(), path.end()).c_str());
-    return value < 0 ? fallback : static_cast<std::uint32_t>(value);
+    return static_cast<INT>(value) < 0 ? fallback : static_cast<std::uint32_t>(value);
 }
 
 [[nodiscard]] bool read_bool(const std::string& path,
@@ -44,19 +43,20 @@ Config load_config(const std::string& iniPath)
     }
 
     cfg.enabled = read_bool(iniPath, "General", "bEnablePatches", true);
-    cfg.scrapHeapMaxMB = std::clamp(read_u32(iniPath, "Memory", "uScrapHeapMaxMB", 1024u), 64u, 4096u);
-    cfg.fileHeapMaxMB = std::clamp(read_u32(iniPath, "Memory", "uFileHeapMaxMB", 256u), 16u, 4096u);
-    cfg.streamerBufferMB = std::clamp(read_u32(iniPath, "Memory", "uStreamerBufferMB", 2048u), 1024u, 4096u);
+    cfg.scrapHeapMaxMB = std::clamp(read_u32(iniPath, "Memory", "uScrapHeapMaxMB", 1024u), 64u, 4095u);
+    cfg.fileHeapMaxMB = std::clamp(read_u32(iniPath, "Memory", "uFileHeapMaxMB", 256u), 16u, 4095u);
+    cfg.streamerBufferMB = std::clamp(read_u32(iniPath, "Memory", "uStreamerBufferMB", 2047u), 1024u, 2047u);
     cfg.forceSkipAffinity = read_bool(iniPath, "CPU", "bForceSkipAffinity", true);
 
     cfg.respectExistingHooks = read_bool(iniPath, "Compatibility", "bRespectExistingHooks", true);
     cfg.detectMemoryFixes = read_bool(iniPath, "Compatibility", "bDetectMemoryFixes", true);
     cfg.memoryFixesSafeScrapHeapMB =
-        std::clamp(read_u32(iniPath, "Compatibility", "uMemoryFixesSafeScrapHeapMB", 512u), 64u, 4096u);
+        std::clamp(read_u32(iniPath, "Compatibility", "uMemoryFixesSafeScrapHeapMB", 512u), 64u, 4095u);
 
-    const auto hw = std::thread::hardware_concurrency();
-    const std::uint32_t autoWorkers = std::clamp(hw == 0 ? 10u : hw, 6u, 10u);
-    cfg.taskletWorkers = std::clamp(read_u32(iniPath, "CPU", "uTaskletWorkers", autoWorkers), 1u, 12u);
+    // The handle table at 0x14852CE40 is followed by the thread parameters at 0x14852CE70,
+    // so only 6 8-byte handles fit. 0 (or anything above 6) means 6.
+    const auto workers = read_u32(iniPath, "CPU", "uTaskletWorkers", 0u);
+    cfg.taskletWorkers = workers == 0 ? 6u : std::min(workers, 6u);
 
     log::info("config: enabled={} ScrapHeapMax={}MB FileHeapMax={}MB StreamerBuffer={}MB "
               "TaskletWorkers={} ForceSkipAffinity={}",

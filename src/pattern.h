@@ -46,7 +46,7 @@ struct SiteCheck
 
 [[nodiscard]] SiteCheck inspect(std::uintptr_t va,
                                 std::span<const std::uint8_t> expected,
-                                std::span<const std::uint8_t> ours) noexcept;
+                                std::span<const std::uint8_t> ours);
 
 // Patches `patch.size()` bytes at `va` after verifying `expected`.
 // Returns false without writing if the bytes changed between inspect() and apply().

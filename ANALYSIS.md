@@ -248,18 +248,18 @@ occurrences of that byte pattern in `.rdata`/`.text` are FP/double bit patterns 
 | `0x14852CE30` | manager thread handle |
 | **`0x14852CE38`** | **worker count = 6** (immediate at `0x1428F700C`) |
 | `0x14852CE3C` | created/live worker counter |
-| `0x14852CE40 .. 0x14852CE90` | 13 × 8-byte worker handle slots (only 6 used by default) |
+| `0x14852CE40 .. 0x14852CE90` | 6 × 8-byte worker handle slots before the parameter array |
 | `0x14852CE70 .. 0x14852CEB8` | 18 × 4-byte per-thread index parameters |
 | `0x14852CEC0 .. 0x14852D0A0` | 15 × 32-byte per-thread scratch slots (zeroed by `vmovdqu` loop) |
 
-Because 13 handle slots / 15 scratch slots exist, the worker count can safely be raised up to
-**10–12** (recommendation: `min(10, hardware_concurrency)` to avoid oversubscription).
+Handle `i` is stored at `0x14852CE40 + 8*i`, so index 6 would overwrite the thread parameters at
+`0x14852CE70`. Without evidence of a larger table, the plugin caps the worker count at **6**.
 
 **AOB P2** (25 bytes, unique, RVA `0x28F6FFE` / VA `0x1428F6FFE`; 4-byte imm32 at +`0x0E`, VA `0x1428F700C`):
 ```
 48 89 2D 2B 5E C3 05 48 C7 05 28 5E C3 05 06 00 00 00 40 88 2D 71 5E C3 05
 ```
-Patch `06 00 00 00` → `<workerCount> 00 00 00` (e.g. `0A 00 00 00` = 10 workers).
+Values above 6 are not used (see the handle table note above).
 
 **AOB P5** (28 bytes, unique, RVA `0x28F71E9` / VA `0x1428F71E9`; 2-byte branch at +`0x07`, VA `0x1428F71F0`):
 ```
@@ -302,9 +302,9 @@ at 6 threads.
 | ID | Target | RVA | Length | Patch offset | Original | Suggested |
 |---|---|---|---|---|---|---|
 | **P1** | ScrapHeap 64 MB → configurable | `0x22C894E` | 46 | `0x16` | `00 00 00 04` (after `BA`) | `<maxSize:u32>` e.g. `0x40000000` (1 GB) |
-| **P2** | Tasklet workers 6 → configurable | `0x28F6FFE` | 25 | `0x0E` | `06 00 00 00` | `<workers:u32>` e.g. `0A 00 00 00` |
+| **P2** | Tasklet workers 6 → configurable | `0x28F6FFE` | 25 | `0x0E` | `06 00 00 00` | `<workers:u32>`, at most 6 |
 | **P3** | "File Heap" 16 MB → 256 MB | `0x186F10C` | 61 | `0x12` | `00 00 00 01` (after `BA`) | `00 00 00 10` |
-| **P4** | Streamer staging 1 GB → 2 GB | `0x28DA9E5` | 32 | `0x0A` | `00 00 00 40` (after `BA`) | `00 00 00 80` |
+| **P4** | Streamer staging 1 GB → 2047 MB | `0x28DA9E5` | 32 | `0x0A` | `00 00 00 40` (after `BA`) | `00 00 F0 7F` (both sites) |
 | **P5** | Force-skip tasklet affinity | `0x28F71E9` | 28 | `0x07` | `74 13` | `EB 13` |
 
 Full AOB byte strings:
@@ -325,10 +325,10 @@ protection with `FlushInstructionCache`.
 * P1 increases a `VirtualAlloc` reservation from 64 MB to 1 GB; on x64 this is harmless VA-wise.
   Commit still happens in 4 MB chunks on demand (`0x1422D0A50`), so physical RAM use grows only
   when the game actually allocates more.
-* P2 must not exceed **12** (13 handle slots exist at `0x14852CE40..`; 15 scratch slots at
-  `0x14852CEC0..`). Default is `min(10, std::thread::hardware_concurrency())`, min 6.
+* P2 is capped at **6** (handle table `0x14852CE40..0x14852CE70`); at 6 nothing is written.
 * P3 grows the "File Heap" which uses `VirtualAlloc` + `HeapAlloc`; safely bounded to 256 MB.
-* P4 doubles the file-streamer staging buffer reservation (commit on demand); can be disabled in INI.
+* P4 patches `mov edx` (`0x1428DA9EE`) and `add rax` (`0x1428DAA1C`) together, capped at
+  `0x7FF00000` (2047 MiB) because `add rax, imm32` sign-extends.
 * P5 is optional; default config enables it only as a safety guard.
 * All patches are gated on an exact AOB match; if a future game update changes the code, that patch
   is skipped and logged rather than writing to a wrong offset.
