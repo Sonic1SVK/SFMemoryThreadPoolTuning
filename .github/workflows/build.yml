@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SFMemoryThreadPoolTuning-windows-x64
-          path: ${{ env.RUNNER_TEMP }}/SFMemoryThreadPoolTuning.zip
+          path: ${{ env.RUNNER_TEMP }}SFMemoryThreadPoolTuning.zip
           if-no-files-found: error
 
       - name: Create / update GitHub Release
@@ -75,7 +75,7 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest build (main)' }}
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-          files: ${{ env.RUNNER_TEMP }}/SFMemoryThreadPoolTuning.zip
+          files: ${{ env.RUNNER_TEMP }}SFMemoryThreadPoolTuning.zip
           body: |
             Runtime SFSE plugin for Starfield 1.16.244.0 — memory pool & tasklet worker tuning,
             with conflict-safe AOB verification and compatibility with Nexus #14925 / #14902.
