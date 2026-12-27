@@ -17,6 +17,7 @@ Tested on **Starfield `1.16.244.0`** with 50+ SFSE plugins and full 2K/4K textur
 - **SFSE `0.2.21+`** (Starfield `1.16.244.0`, address-independent AOB signature scanning).
 - **[Starfield Memory Fixes (#14925)](https://nexusmods.com) by checker90:** Fully compatible. Automatically detected at startup; caps `ScrapHeap` to `512 MiB` (`uMemoryFixesSafeScrapHeapMB`) so virtual reservations stay balanced with periodic working-set trimming.
 - **[Gate To Stars (#14902)](https://nexusmods.com) & other SFSE Engine Plugins:** Non-destructive AOB verification checks original bytes and skips any site already hooked by another plugin (`bRespectExistingHooks=1`).
+- **[STQC - Starfield Texture Quality Control](https://github.com/Alexhcx/STQC-Starfield-Texture-Quality-Control):** Fully compatible. No hook overlap with P1–P5 and no shared heap/thread-pool state; detected and logged under `[COMPAT]` with no automatic adjustment needed.
 
 ## Installation (MO2 / Vortex)
 1. Download **`SFMemoryThreadPoolTuning.zip`** from [GitHub Releases](https://github.com) (or Nexus Mods).

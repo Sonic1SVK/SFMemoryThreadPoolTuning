@@ -29,6 +29,10 @@ struct Detection
     bool memoryFixesFile{ false };
     std::wstring memoryFixesModulePath;
     std::wstring memoryFixesIniPath;
+    bool stqcModule{ false };
+    bool stqcFile{ false };
+    std::wstring stqcModulePath;
+    std::wstring stqcIniPath;
     std::vector<std::string> enginePluginDlls; // GTS / Engine Fixes / similar
     std::size_t otherPluginDlls{ 0 };
     std::vector<std::pair<std::wstring, IniSettings>> iniFindings;

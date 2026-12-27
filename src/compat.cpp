@@ -43,6 +43,11 @@ namespace {
            contains_ci(name, L"ini");
 }
 
+[[nodiscard]] bool is_stqc_dll_name(std::wstring_view name)
+{
+    return lower(std::wstring(name)) == L"stqc.dll";
+}
+
 [[nodiscard]] std::string trim(std::string s)
 {
     const auto first = s.find_first_not_of(" \t\r\n");
@@ -120,6 +125,9 @@ void scan_loaded_modules(Detection& d)
             if (contains_ci(mod, L"memoryfixes") || contains_ci(path, L"memoryfixes")) {
                 d.memoryFixesModule = true;
                 d.memoryFixesModulePath = path;
+            } else if (is_stqc_dll_name(mod)) {
+                d.stqcModule = true;
+                d.stqcModulePath = path;
             } else if (contains_ci(mod, L"starfield.exe")) {
                 // main executable, not an engine-tweak plugin
             } else if (is_engine_tweak_name(mod)) {
@@ -148,6 +156,11 @@ void scan_plugin_dir(const std::filesystem::path& dir, Detection& d)
             d.memoryFixesFile = true;
             if (ext == L".ini")
                 d.memoryFixesIniPath = e.path().wstring();
+        } else if (ext == L".dll" && is_stqc_dll_name(name)) {
+            d.stqcFile = true;
+        } else if (ext == L".ini" && lower(name) == L"stqc.ini") {
+            d.stqcFile = true;
+            d.stqcIniPath = e.path().wstring();
         } else if (ext == L".dll") {
             ++d.otherPluginDlls;
             if (is_engine_tweak_name(name))
@@ -221,6 +234,16 @@ void log_detection(const Detection& d)
                     "keeping virtual reservations balanced avoids trim/reservation thrashing.");
     } else {
         log::compat("Starfield Memory Fixes (Nexus #14925): not detected (standalone mode).");
+    }
+
+    if (d.stqcModule || d.stqcFile) {
+        log::compat("STQC - Starfield Texture Quality Control DETECTED: "
+                    "loadedModule={} ({}) ; pluginFile={} ({})",
+                    d.stqcModule, narrow(d.stqcModulePath),
+                    d.stqcFile, narrow(d.stqcIniPath));
+        log::compat("STQC compatibility: no instruction overlap with P1-P5 and no shared heap/tasklet state; "
+                    "STQC writes runtime engine INI texture/VRAM settings and uses Windows threadpool workers. "
+                    "No auto-adjustment applied.");
     }
 
     if (!d.enginePluginDlls.empty()) {
