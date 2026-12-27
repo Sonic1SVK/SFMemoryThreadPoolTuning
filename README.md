@@ -29,3 +29,4 @@ Tested on **Starfield `1.16.244.0`** with 50+ SFSE plugins and full 2K/4K textur
 - Reverse-engineered and authored by **Sonic1SVK** (with AI-assisted static analysis and binary safety auditing).
 - Released under the **MIT License**.
 
+
